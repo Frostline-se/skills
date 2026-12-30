@@ -1,6 +1,6 @@
 ---
 name: Arduino och ESP32
-description: Bygga och ladda upp program till Arduino-kort, ESP32 och ESP8266 med arduino-cli. Använd när användaren vill programmera ett mikrokontrollerkort, hitta kortets port, installera en kärna eller ett bibliotek, eller bygga och ladda upp en sketch (.ino).
+description: Bygga och ladda upp program till Arduino-kort, ESP32 och ESP8266 med arduino-cli. Använd när användaren vill programmera ett mikrokontrollerkort, hitta kortets port, installera en kärna eller ett bibliotek, bygga och ladda upp en sketch (.ino), eller när en sketch inte bygger, inte går att ladda upp eller inte skriver något i seriemonitorn.
 name_en: Arduino and ESP32
 description_en: Build and upload programs to Arduino boards, ESP32 and ESP8266 with arduino-cli: find the board, install cores and libraries, and build and upload sketches (.ino).
 ---
@@ -9,6 +9,10 @@ description_en: Build and upload programs to Arduino boards, ESP32 and ESP8266 w
 
 Allt görs med `arduino-cli` i terminalen (run_command). Använd inte Arduino IDE. Kör ett steg i taget och läs
 utskriften innan du går vidare. Gissa aldrig kort eller port: läs dem ur `arduino-cli`.
+
+`arduino-cli` sparar kärnor och bibliotek utanför projektet och hämtar dem från nätet. Sätt därför `network=true` och
+`outside_project=true` på `config`, `core` och `lib install`, och höj `timeout_seconds` när en kärna installeras eller
+byggs första gången (ESP32-kärnan är stor).
 
 ## 1. Finns arduino-cli?
 
@@ -28,7 +32,8 @@ Appen frågar också själv innan installationen körs. Nekar användaren (i fr�
 igen och installera inte på något annat sätt: säg att arduino-cli behövs och hur användaren kan installera det
 själv (https://arduino.github.io/arduino-cli/latest/installation/), och stanna där. Efter winget behöver terminalen ibland startas om: hittas
 kommandot inte, prova hela sökvägen `"$env:LOCALAPPDATA\Programs\Arduino CLI\arduino-cli.exe"` eller
-`"C:\Program Files\Arduino CLI\arduino-cli.exe"`. Kör sedan en gång:
+`"C:\Program Files\Arduino CLI\arduino-cli.exe"`. Kör sedan en gång (hoppa över `config init` om den säger
+att filen redan finns, skriv inte över den):
 
 ```
 arduino-cli config init
@@ -38,7 +43,7 @@ arduino-cli core update-index
 ## 2. ESP32 och ESP8266 behöver en extra adress
 
 Kärnorna för Espressif finns inte i standardlistan. Lägg till dem en gång (det ändrar bara arduino-cli:s egen
-inställningsfil):
+inställningsfil; se först med `arduino-cli config dump` om de redan finns):
 
 ```
 arduino-cli config add board_manager.additional_urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
@@ -78,6 +83,15 @@ arduino-cli lib install "DHT sensor library"
 arduino-cli lib list
 ```
 
+Kärnans version spelar roll för koden. Kolla den med `core list` innan du skriver eller rättar:
+
+- ESP32 3.0 och senare: `ledcSetup` och `ledcAttachPin` är borta, använd `ledcAttach(pin, frekvens, bitar)` och
+  `ledcWrite(pin, värde)`.
+- ESP32 4.0: BLE-biblioteket är omskrivet (`#include <BLE.h>`, `BLE.begin()`, lambdafunktioner i stället för
+  callback-klasser). Gammal BLE-kod bygger inte.
+- Är koden skriven för en äldre kärna är det ofta enklast att installera den: `arduino-cli core install esp32:esp32@3.3.0`.
+  Fråga först, det byter version för alla projekt på datorn.
+
 ## 5. Bygga
 
 En sketch är en mapp med en `.ino`-fil som heter som mappen (`Blink/Blink.ino`). Skapa en ny med
@@ -91,6 +105,14 @@ Läs felen och rätta koden. Vanliga orsaker: ett bibliotek saknas, fel kort val
 vissa kort), eller ett bibliotek som inte stöder kortets arkitektur. Bygg igen tills det går igenom, innan du
 laddar upp.
 
+Kortets val läggs sist i FQBN, och `arduino-cli board details --fqbn esp32:esp32:esp32s3` listar dem. Två vanliga:
+
+- `esp32:esp32:esp32s3:CDCOnBoot=cdc`: utskrifter via kortets egen USB-kontakt (S3 och C3).
+- `esp32:esp32:esp32:PartitionScheme=huge_app`: när programmet är för stort (uppdatering över nätet försvinner då).
+
+Innan du väljer pinnar: ESP32 tål 3,3 V, inte 5 V. På vanliga ESP32 används GPIO 6 till 11 av flashminnet, 34 till 39 är
+bara ingångar, och analog läsning på ADC2 fungerar inte medan WiFi är på.
+
 ## 6. Ladda upp till kortet
 
 Uppladdning skriver över programmet på kortet. Säg alltid först vilket kort, vilken port och vilken sketch, och
@@ -101,8 +123,20 @@ arduino-cli upload -p COM3 --fqbn esp32:esp32:esp32 Blink
 ```
 
 - Stannar ESP32 på "Connecting….": be användaren hålla in BOOT-knappen tills skrivningen börjar.
+- Efter uppladdningen: läs vad kortet skriver innan du säger att det fungerar. Det du inte kan se (lampor, motorer,
+  givare) frågar du användaren om.
 - Läsa vad kortet skriver: `arduino-cli monitor -p COM3 -c baudrate=115200` körs tills det stoppas, så starta det
   i bakgrunden och stoppa det innan nästa uppladdning (annars är porten upptagen).
+
+## 7. Vanliga fel
+
+- Oläsliga tecken i monitorn: `baudrate` stämmer inte med `Serial.begin(...)`.
+- Inget alls i monitorn på S3 eller C3: `CDCOnBoot=cdc` saknas.
+- "Access is denied" eller "port is busy": en monitor eller ett annat program har porten. Stoppa den.
+- "Failed to connect" eller fel chip: fel FQBN, en kabel som bara laddar, eller BOOT behöver hållas in.
+- Kortet startar om hela tiden: läs orsaken i monitorn. "Brownout" är för svag ström (byt kabel eller port, mata motorer
+  separat), "Guru Meditation" är ett kodfel (ofta en ogiltig pekare) och "Task watchdog" en loop utan paus.
+- WiFi ansluter inte: ESP32, S3, C3 och ESP8266 klarar bara 2,4 GHz.
 
 ## Säkerhet
 

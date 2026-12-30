@@ -31,6 +31,7 @@ The instructions.
 ## Good to know
 
 - One file per skill, at most 40,000 characters. Other files are not downloaded.
+- `web-design` is based on a skill from anthropics/skills (Apache 2.0). Keep its `LICENSE.txt` and the `license` line.
 - The app skips a broken file and keeps the previous version. The check on GitHub (`node check.mjs`) turns red when that happens.
 - To undo a change, revert the commit and push.
 - `computer-use` and `review` belong to the app and are not updated from here.
