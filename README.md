@@ -11,7 +11,7 @@ Edit `skills/<id>/SKILL.md` and push to `main`.
 
 ## Add a skill
 
-Create `skills/<id>/SKILL.md`. The id becomes the command (`/frostline:<id>`): lowercase letters, digits and hyphens. The
+Create `skills/<id>/SKILL.md`. The id becomes the command (`/frostline-skills:<id>`): lowercase letters, digits and hyphens. The
 skill shows up as a new card under Extensions, and each user chooses whether to install it.
 
 ```
